@@ -26,6 +26,10 @@ npm start
 
 Uygulama <http://localhost:3000> adresinde açılır. Geliştirirken `npm run dev`, testler için `npm test`, tip denetimi için `npm run check` kullan.
 
+## Kendi kopyanı yayınlama
+
+Depoyu kendi hesabına çatallayıp Railway'de bu depodan bir servis oluşturman yeterli. Derleme ve başlatma komutları `package.json` içinden okunur, ortam değişkeni gerekmez.
+
 ## Nasıl çalışır?
 
 | Parça | Görevi |
