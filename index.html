@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Tahta Başı</title>
+    <meta name="description" content="Chess.com maçlarını Stockfish ile hamle hamle analiz et, tam güçte bota karşı oyna." />
+    <meta name="theme-color" content="#0d1122" />
+    <link rel="icon" href="/simge.svg" type="image/svg+xml" />
+  </head>
+  <body>
+    <header class="bar">
+      <a class="brand" href="#/"><img src="/simge.svg" alt="" width="34" height="34" /><span>Tahta Başı</span></a>
+      <nav aria-label="Bölümler">
+        <a href="#/">Maçlarım</a>
+        <a href="#/oyna">Bota karşı</a>
+        <a href="#/tahta">Elle gir</a>
+      </nav>
+      <button class="round" id="ses" type="button"></button>
+    </header>
+    <main id="app"></main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
