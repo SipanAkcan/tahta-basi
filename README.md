@@ -2,6 +2,8 @@
 
 Chess.com maçlarını ücretsiz ve ayrıntılı analiz eden, istersen tam güçteki Stockfish 19'a karşı oynatan satranç uygulaması. Üyelik, şifre ya da sunucu tarafında hesap yok: motor doğrudan tarayıcında çalışır.
 
+**Canlı:** <https://tahta-basi-production.up.railway.app>
+
 ![Analiz ekranı: Morphy'nin 1858 Paris Operası maçında vezir fedası "Dahiyane" olarak işaretlenmiş](docs/analiz.jpg)
 
 ## Neler yapar?
