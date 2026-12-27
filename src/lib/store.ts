@@ -1,3 +1,4 @@
+import type { LevelId } from "./levels.ts";
 import type { GameRecord, PositionEval, Side } from "./types.ts";
 
 /** Her şey yalnızca bu tarayıcıda durur. Alan dolarsa ya da kapalıysa uygulama kayıtsız çalışır. */
@@ -25,10 +26,13 @@ export interface PlayState {
   moves: string[];
   side: Side;
   seconds: number;
+  /** Seviyeler eklenmeden önce başlamış oyunlarda yoktur; onlar tam güçle sürer. */
+  level?: LevelId;
 }
 
 export interface PlaySettings {
   side: Side | "rastgele";
+  level: LevelId;
   seconds: number;
   full: boolean | null;
 }
@@ -45,7 +49,7 @@ export const store = {
 
   play: () => read<PlayState>("suren-oyun"),
   setPlay: (state: PlayState | null) => write("suren-oyun", state),
-  playSettings: (): PlaySettings => read<PlaySettings>("oyun-ayari") ?? { side: "rastgele", seconds: 3, full: null },
+  playSettings: (): PlaySettings => ({ side: "rastgele", level: 3, seconds: 3, full: null, ...read<Partial<PlaySettings>>("oyun-ayari") }),
   setPlaySettings: (settings: PlaySettings) => write("oyun-ayari", settings),
 
   draft: () => read<string[]>("elle-taslak") ?? [],

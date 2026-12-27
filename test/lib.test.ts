@@ -7,6 +7,7 @@ import { formatTimeControl, listGames, openingFromUrl, toRecord, type ApiGame } 
 import { epdKey } from "../src/lib/epd.ts";
 import { expand, figurine, formatClock, lineToMoves, parsePgn, resultOf, toPgn } from "../src/lib/game.ts";
 import { findOpening } from "../src/lib/openings.ts";
+import { chooseMove, levels } from "../src/lib/levels.ts";
 import type { PositionEval } from "../src/lib/types.ts";
 
 const raw = JSON.parse(readFileSync(new URL("../src/data/openings.json", import.meta.url), "utf8"));
@@ -140,4 +141,50 @@ test("Chess.com kaydı", () => {
   const record = toRecord(listed!);
   assert.deepEqual(record.moves, ["e2e4", "e7e5"]);
   assert.equal(record.ending, "Terk");
+});
+
+const styles = levels.flatMap(({ style }) => (style ? [style] : []));
+/** Her çağrıda aynı diziyi veren rastgele sayı üreteci. */
+const seeded = (seed: number) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+
+test("seviye yükseldikçe bot daha az yanılır", () => {
+  const chess = new Chess();
+  const moves = ["e2e4", "d2d4", "g1f3", "c2c4", "b1c3", "e2e3", "g2g3", "f2f4", "b2b4", "g2g4"];
+  const lines = moves.map((move, i) => ({ cp: 30 - i * 45, pv: [move] }));
+  const losses = styles.map((style) => {
+    const random = seeded(7);
+    let total = 0;
+    for (let i = 0; i < 2000; i++) total += moves.indexOf(chooseMove(lines, chess, style, random));
+    return total / 2000;
+  });
+  for (let i = 1; i < losses.length; i++) assert.ok(losses[i]! < losses[i - 1]!, losses.join(" "));
+});
+
+test("hiçbir seviye tek hamlelik matı ve taş geri almayı kaçırmaz", () => {
+  const mating = new Chess("6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1");
+  const mateLines = [{ mate: 1, pv: ["a1a8"] }, { cp: 500, pv: ["a1b1"] }, { cp: 480, pv: ["h2h3"] }];
+  const trading = new Chess();
+  for (const move of ["e4", "d5", "exd5"]) trading.move(move);
+  const tradeLines = [{ cp: 30, pv: ["d8d5"] }, { cp: 60, pv: ["g8f6"] }, { cp: 90, pv: ["c7c6"] }];
+  for (const style of styles) {
+    const random = seeded(11);
+    for (let i = 0; i < 200; i++) {
+      assert.equal(chooseMove(mateLines, mating, style, random), "a1a8");
+      assert.equal(chooseMove(tradeLines, trading, style, random), "d8d5");
+    }
+  }
+});
+
+test("bot, seviyesinin sınırını aşan hataya düşmez", () => {
+  const chess = new Chess();
+  const lines = [{ cp: 20, pv: ["e2e4"] }, { cp: 10, pv: ["d2d4"] }, { cp: -900, pv: ["g2g4"] }, { mate: -1, pv: ["f2f3"] }];
+  styles.forEach((style, i) => {
+    const random = seeded(3);
+    for (let n = 0; n < 500; n++) {
+      const move = chooseMove(lines, chess, style, random);
+      assert.notEqual(move, "f2f3");
+      // Zorlu ve üstü, taşı karşılıksız bırakmaz.
+      if (i >= 2) assert.notEqual(move, "g2g4");
+    }
+  });
 });

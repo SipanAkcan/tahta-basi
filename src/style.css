@@ -298,6 +298,7 @@ textarea {
   color: #ff93a1;
 }
 .status:empty,
+.engine-line:empty,
 .row-error:empty {
   display: none;
 }
@@ -865,6 +866,12 @@ cg-board square.check {
 .setup {
   display: grid;
   gap: 22px;
+}
+.level-about {
+  margin-top: 10px;
+}
+.level-about strong {
+  color: var(--text);
 }
 .engine-line {
   margin-top: auto;

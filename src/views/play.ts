@@ -4,6 +4,7 @@ import { icon } from "../icons.ts";
 import { play } from "../sound.ts";
 import { canUseFullEngine, mainEngine, prefersFullEngine, upgradeMainEngine, watchMainEngine, type MainEngineState } from "../lib/engine.ts";
 import { newChess, playUci, resultOf } from "../lib/game.ts";
+import { chooseMove, levelOf, levels, type LevelId } from "../lib/levels.ts";
 import { store, type PlayState } from "../lib/store.ts";
 import type { GameRecord, Result, Side } from "../lib/types.ts";
 import { newId, openAnalysis, today } from "../open.ts";
@@ -18,7 +19,10 @@ export function playView(): View {
   let finished: GameRecord | null = null;
   let thinking = false;
   let turnTicket = 0;
+  /** Sürmekte olan ya da biten oyunun seviyesi. */
+  const playing = () => levelOf(game?.level);
   let engineInfo: MainEngineState | null = null;
+  let engineFailed = false;
 
   const sheet = new Sheet();
   const panel = h("div", { class: "panel" });
@@ -49,11 +53,18 @@ export function playView(): View {
     engineInfo = state;
     drawEngine();
   });
-  void mainEngine().catch(() => (engineLine.textContent = "Motor başlatılamadı. Sayfayı yenile ya da güncel bir tarayıcı kullan."));
+  void mainEngine().catch(() => {
+    engineFailed = true;
+    drawEngine();
+  });
 
   function drawEngine(): void {
+    if (engineFailed) return void (engineLine.textContent = "Motor başlatılamadı. Sayfayı yenile ya da güncel bir tarayıcı kullan.");
     if (!engineInfo) return;
     const { kind, threads, download, error } = engineInfo;
+    // Hangi motorun çalıştığı yalnızca tam güçte fark eder.
+    const { style } = game && !finished ? playing() : levelOf(settings.level);
+    if (style && kind) return void (engineLine.textContent = "");
     const name = kind === "tam" ? "Tam motor" : kind === "hafif" ? "Hafif motor" : "Motor hazırlanıyor";
     const parts = [kind ? `${name} çalışıyor, ${threads} çekirdek.` : `${name}…`];
     if (download !== null) parts.push(`Tam motor iniyor: yüzde ${Math.floor(download * 100)}. İnince kendiliğinden devreye girer.`);
@@ -66,10 +77,10 @@ export function playView(): View {
     store.setPlaySettings({ ...settings, full });
     chess = newChess();
     finished = null;
-    game = { id: newId(), moves: [], side: chosen, seconds: settings.seconds };
+    game = { id: newId(), moves: [], side: chosen, seconds: settings.seconds, level: settings.level };
     store.setPlay(game);
     void mainEngine().then((engine) => engine.newGame());
-    if (full) void upgradeMainEngine();
+    if (full && !playing().style) void upgradeMainEngine();
     board.setOrientation(chosen);
     drawPanel();
     draw();
@@ -96,10 +107,16 @@ export function playView(): View {
     draw();
     try {
       const engine = await mainEngine();
-      const result = await engine.search({ moves: game.moves, turn: chess.turn(), movetime: game.seconds * 1000 });
+      const { style } = playing();
+      const position = { moves: game.moves, turn: chess.turn() };
+      const [result] = await Promise.all([
+        engine.search(style ? { ...position, depth: style.depth, multipv: style.width } : { ...position, movetime: game.seconds * 1000 }),
+        // Düşük seviyeler milisaniyeler içinde karar verir; hamle yine de göz açıp kapayana kadar gelmesin.
+        style && new Promise((resolve) => setTimeout(resolve, 600 + Math.random() * 700)),
+      ]);
       if (ticket !== turnTicket || !result) return;
       thinking = false;
-      const move = playUci(chess, result.bestmove);
+      const move = playUci(chess, style ? chooseMove(result.lines, chess, style) : result.bestmove);
       advance();
       board.perform(move);
     } catch {
@@ -115,7 +132,7 @@ export function playView(): View {
     turnTicket++;
     thinking = false;
     const you = { name: "Sen" };
-    const bot = { name: "Stockfish 19" };
+    const bot = { name: botName() };
     finished = {
       id: game.id,
       source: "bot",
@@ -160,20 +177,40 @@ export function playView(): View {
     else board.mood(palette.calm, 0.7);
   }
 
-  const botCard = () => h("div", { class: "with-orb" }, orb, h("div", null, h("strong", null, "Stockfish 19"), status));
+  const botName = () => (playing().style ? `Bot, seviye ${playing().id}` : "Stockfish 19");
+  const botCard = () => h("div", { class: "with-orb" }, orb, h("div", null, h("strong", null, botName()), status));
+
+  function levelPicker(): HTMLElement {
+    const about = h("p", { class: "hint level-about", "aria-live": "polite" });
+    // Süre ve motor seçimi yalnızca tam güçte anlam taşır.
+    const power = h("div", { class: "setup" }, [
+      choices("Botun hamle başına süresi", [{ value: 1, label: "1 sn" }, { value: 3, label: "3 sn" }, { value: 10, label: "10 sn" }], settings.seconds, (value) => (settings.seconds = value)),
+      canUseFullEngine &&
+        h(
+          "label",
+          { class: "check" },
+          h("input", { type: "checkbox", checked: full, onchange: (event: Event) => (full = (event.target as HTMLInputElement).checked) }),
+          h("span", null, "Tam motoru kullan", h("small", null, `İlk seferde ${Math.round(__FULL_ENGINE_BYTES__ / 1e6)} MB iner. İnene kadar bot hafif motorla oynar; o da her insandan güçlü.`)),
+        ),
+    ]);
+    const show = (id: LevelId) => {
+      settings.level = id;
+      const { name, accuracy, style } = levelOf(id);
+      fill(about, h("strong", null, `${name}.`), style ? ` Hamlelerinin doğruluğu yaklaşık yüzde ${accuracy}.` : " Hiç yanılma payı yok, bulabildiği en iyi hamleyi oynar.");
+      power.hidden = style !== null;
+      drawEngine();
+    };
+    const picker = choices("Botun seviyesi", levels.map(({ id }) => ({ value: id, label: String(id) })), settings.level, show);
+    show(settings.level);
+    return h("div", { class: "setup" }, h("div", null, picker, about), power);
+  }
 
   function drawPanel(): void {
+    drawEngine();
     if (!game || finished) {
       const setup = [
         choices("Rengin", [{ value: "w", label: "Beyaz" }, { value: "b", label: "Siyah" }, { value: "rastgele", label: "Rastgele" }], settings.side, (value) => (settings.side = value as Side | "rastgele")),
-        choices("Botun hamle başına süresi", [{ value: 1, label: "1 sn" }, { value: 3, label: "3 sn" }, { value: 10, label: "10 sn" }], settings.seconds, (value) => (settings.seconds = value)),
-        canUseFullEngine &&
-          h(
-            "label",
-            { class: "check" },
-            h("input", { type: "checkbox", checked: full, onchange: (event: Event) => (full = (event.target as HTMLInputElement).checked) }),
-            h("span", null, "Tam motoru kullan", h("small", null, `İlk seferde ${Math.round(__FULL_ENGINE_BYTES__ / 1e6)} MB iner. İnene kadar bot hafif motorla oynar; o da her insandan güçlü.`)),
-          ),
+        levelPicker(),
         h("button", { type: "button", class: `button wide ${finished ? "ghost" : "gold"}`, onclick: start }, finished ? "Yeni oyun başlat" : "Oyunu başlat"),
       ];
       fill(
@@ -185,7 +222,7 @@ export function playView(): View {
               sheet.el,
               h("div", { class: "setup" }, setup),
             ]
-          : [h("div", { class: "panel-intro with-orb" }, orb, h("div", null, h("h1", null, "Stockfish 19'a karşı oyna"), h("p", null, "Güç sınırı yok, geri alma yok. Bulabildiği en iyi hamleyi oynar."))), h("div", { class: "setup" }, setup)],
+          : [h("div", { class: "panel-intro with-orb" }, orb, h("div", null, h("h1", null, "Bota karşı oyna"), h("p", null, "Beş seviyeden birini seç. Geri alma yok, her hamle kalıcı."))), h("div", { class: "setup" }, setup)],
         engineLine,
       );
       return;
@@ -209,7 +246,7 @@ export function playView(): View {
   drawPanel();
   if (game) {
     board.setOrientation(game.side);
-    if (full) void upgradeMainEngine();
+    if (full && !playing().style) void upgradeMainEngine();
     advance();
   } else draw();
 
